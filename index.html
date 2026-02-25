@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>レシート読取くん – Word出力</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@300;400;700;900&family=Inconsolata:wght@400;700&display=swap');
+
+  :root {
+    --bg: #F7F9F7;
+    --white: #FFFFFF;
+    --green-deep: #1B4332;
+    --green-mid: #2D6A4F;
+    --green-light: #40916C;
+    --green-pale: #D8F3DC;
+    --green-xpale: #F0FBF5;
+    --border: #D3E8DC;
+    --text: #1A2E22;
+    --muted: #6B8C78;
+    --accent: #52B788;
+    --danger: #E63946;
+    --shadow: 0 2px 16px rgba(27,67,50,0.10);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ─── Header ─── */
+  header {
+    background: var(--green-deep);
+    padding: 0 24px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+  }
+  .logo {
+    width: 38px; height: 38px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  header h1 { color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  header h1 span { color: var(--accent); }
+  .header-badge {
+    margin-left: auto;
+    font-family: 'Inconsolata', monospace;
+    font-size: 11px;
+    color: var(--green-pale);
+    background: rgba(255,255,255,0.1);
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+
+  /* ─── Layout ─── */
+  main { max-width: 860px; margin: 0 auto; padding: 28px 16px 60px; }
+
+  /* ─── Card ─── */
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* ─── API Key ─── */
+  .api-row { display: flex; gap: 8px; }
+  .api-row input {
+    flex: 1;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-family: 'Inconsolata', monospace;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .api-row input:focus { border-color: var(--green-light); }
+  .api-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+  /* ─── Upload ─── */
+  .upload-zone {
+    border: 2.5px dashed var(--border);
+    border-radius: 14px;
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    position: relative;
+    transition: all 0.25s;
+    background: var(--green-xpale);
+    margin-bottom: 16px;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: #E8F5EE;
+  }
+  .upload-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .upload-icon { font-size: 44px; margin-bottom: 10px; line-height: 1; }
+  .upload-zone h2 { font-size: 15px; font-weight: 700; margin-bottom: 5px; }
+  .upload-zone p { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .upload-zone .cam-hint {
+    display: inline-block;
+    background: var(--green-pale);
+    color: var(--green-mid);
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-top: 8px;
+    font-weight: 700;
+  }
+
+  /* ─── Preview grid ─── */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .prev-item {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid var(--border);
+    aspect-ratio: 3/4;
+    position: relative;
+    background: #eee;
+  }
+  .prev-item img { width: 100%; height: 100%; object-fit: cover; }
+  .prev-badge {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    font-size: 10px;
+    padding: 5px 6px;
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    backdrop-filter: blur(4px);
+  }
+  .b-pending  { background: rgba(0,0,0,0.45); color: #fff; }
+  .b-loading  { background: rgba(255,180,0,0.9); color: #000; animation: pulse 0.9s infinite; }
+  .b-done     { background: rgba(64,145,108,0.9); color: #fff; }
+  .b-error    { background: rgba(230,57,70,0.9); color: #fff; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.55} }
+  .prev-remove {
+    position: absolute; top: 5px; right: 5px;
+    background: rgba(0,0,0,0.55); border: none; color: #fff;
+    width: 22px; height: 22px; border-radius: 50%;
+    font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ─── Buttons ─── */
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+  .btn {
+    padding: 12px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.2s;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+  }
+  .btn-primary {
+    background: var(--green-mid);
+    color: #fff;
+    box-shadow: 0 3px 12px rgba(45,106,79,0.3);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--green-deep); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.38; cursor: not-allowed; }
+  .btn-outline {
+    background: transparent;
+    color: var(--green-mid);
+    border: 1.5px solid var(--border);
+  }
+  .btn-outline:hover { border-color: var(--green-light); background: var(--green-xpale); }
+
+  /* ─── Progress bar ─── */
+  .progress-wrap { display: none; margin-bottom: 16px; }
+  .progress-wrap.show { display: block; }
+  .progress-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .progress-bar { height: 6px; background: var(--border); border-radius: 10px; overflow: hidden; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--green-light), var(--accent));
+    border-radius: 10px;
+    transition: width 0.4s ease;
+  }
+
+  /* ─── Results table ─── */
+  .results-wrap { display: none; }
+  .results-wrap.show { display: block; }
+  .results-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .results-title { font-size: 13px; font-weight: 700; color: var(--green-deep); }
+  .count-badge {
+    background: var(--green-pale);
+    color: var(--green-mid);
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+
+  .expense-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .expense-table thead th {
+    background: var(--green-deep);
+    color: #fff;
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+  }
+  .expense-table thead th:first-child { border-radius: 8px 0 0 0; }
+  .expense-table thead th:last-child { border-radius: 0 8px 0 0; }
+  .expense-table tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+  .expense-table tbody tr:hover { background: var(--green-xpale); }
+  .expense-table tbody tr:nth-child(even) { background: #FAFCFA; }
+  .expense-table tbody tr:nth-child(even):hover { background: var(--green-xpale); }
+  .expense-table td { padding: 10px 12px; vertical-align: middle; }
+  .expense-table td.num {
+    font-family: 'Inconsolata', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--green-mid);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .cat-chip {
+    display: inline-block;
+    background: var(--green-pale);
+    color: var(--green-mid);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .memo-text { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .del-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 16px; padding: 4px; line-height: 1; }
+  .del-btn:hover { color: var(--danger); }
+
+  /* ─── Total ─── */
+  .total-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--green-deep);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-top: 12px;
+    margin-bottom: 18px;
+  }
+  .total-label { color: var(--green-pale); font-size: 13px; }
+  .total-amount {
+    font-family: 'Inconsolata', monospace;
+    font-size: 26px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  /* ─── Export ─── */
+  .export-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn-export {
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    color: var(--green-deep);
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 6px;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+  }
+  .btn-export:hover { border-color: var(--green-light); background: var(--green-xpale); }
+  .btn-export.word { border-color: var(--green-light); background: var(--green-pale); }
+
+  /* ─── Toast ─── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--green-deep);
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: 10px;
+    font-size: 13px;
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.25s;
+    box-shadow: var(--shadow);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { background: var(--danger); }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 600px) {
+    .expense-table td:nth-child(4) { display: none; }
+    .expense-table th:nth-child(4) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🧾</div>
+  <h1>レシート読取くん <span>Word出力版</span></h1>
+  <span class="header-badge">AI OCR → .docx</span>
+</header>
+
+<main>
+  <!-- API Key -->
+  <div class="card">
+    <div class="card-title">🔑 Anthropic API キー</div>
+    <div class="api-row">
+      <input type="password" id="apiKey" placeholder="sk-ant-api03-..." autocomplete="off" />
+      <button class="btn btn-primary" style="padding:10px 16px" onclick="saveKey()">保存</button>
+    </div>
+    <p class="api-note">キーは <a href="https://console.anthropic.com/" target="_blank" style="color:var(--green-light)">console.anthropic.com</a> で取得できます。ブラウザのみで処理します。</p>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*" multiple capture="environment" onchange="handleFiles(this.files)" />
+    <div class="upload-icon">📷</div>
+    <h2>レシートをアップロード</h2>
+    <p>クリックして画像を選択、またはドラッグ&ドロップ<br>JPG・PNG・HEIC 対応　複数枚まとめてOK</p>
+    <span class="cam-hint">📱 スマホではカメラで直接撮影できます</span>
+  </div>
+
+  <!-- Previews -->
+  <div class="preview-grid" id="previewGrid"></div>
+
+  <!-- Actions -->
+  <div class="btn-row">
+    <button class="btn btn-primary" id="analyzeBtn" onclick="analyzeAll()" disabled>
+      ✨ AI解析スタート
+    </button>
+    <button class="btn btn-outline" onclick="clearAll()">🗑 クリア</button>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label" id="progressLabel">解析中...</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-wrap card" id="resultsWrap">
+    <div class="results-header">
+      <span class="results-title">📋 経費一覧</span>
+      <span class="count-badge" id="countBadge">0件</span>
+    </div>
+    <table class="expense-table">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>日付</th>
+          <th>店名・支払先</th>
+          <th>カテゴリ</th>
+          <th style="text-align:right">金額（円）</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="resultsTbody"></tbody>
+    </table>
+
+    <div class="total-card">
+      <span class="total-label">合計金額</span>
+      <span class="total-amount" id="totalAmount">¥0</span>
+    </div>
+
+    <div class="export-row">
+      <button class="btn-export word" onclick="exportDocx()">📄 Word (.docx) 出力</button>
+      <button class="btn-export" onclick="exportCSV()">📊 CSV 出力</button>
+      <button class="btn-export" onclick="window.print()">🖨 印刷</button>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<!-- docx library via CDN for browser-side generation -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<!-- docxjs is not available on cdnjs, so we use a custom approach below -->
+
+<script>
+/* ═══════════════════════════════════════════════
+   State
+══════════════════════════════════════════════════ */
+let files = [];
+let receipts = [];
+let apiKey = localStorage.getItem('anthro_key') || '';
+if (apiKey) document.getElementById('apiKey').value = apiKey;
+
+/* ═══════════════════════════════════════════════
+   API Key
+══════════════════════════════════════════════════ */
+function saveKey() {
+  apiKey = document.getElementById('apiKey').value.trim();
+  localStorage.setItem('anthro_key', apiKey);
+  toast('APIキーを保存しました ✓');
+}
+
+/* ═══════════════════════════════════════════════
+   File handling
+══════════════════════════════════════════════════ */
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+
+function handleFiles(newFiles) {
+  for (const f of newFiles) {
+    if (!f.type.startsWith('image/')) continue;
+    files.push({ file: f, id: crypto.randomUUID(), status: 'pending' });
+  }
+  renderPreviews();
+  document.getElementById('analyzeBtn').disabled = files.length === 0;
+}
+
+function renderPreviews() {
+  const grid = document.getElementById('previewGrid');
+  grid.innerHTML = '';
+  files.forEach((item, i) => {
+    const div = document.createElement('div');
+    div.className = 'prev-item';
+    div.id = 'prev-' + item.id;
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(item.file);
+    img.loading = 'lazy';
+    const badge = document.createElement('div');
+    badge.className = 'prev-badge b-' + item.status;
+    badge.textContent = labelFor(item.status);
+    const rm = document.createElement('button');
+    rm.className = 'prev-remove';
+    rm.textContent = '×';
+    rm.onclick = (e) => { e.stopPropagation(); files.splice(i, 1); renderPreviews(); document.getElementById('analyzeBtn').disabled = files.length === 0; };
+    div.append(img, badge, rm);
+    grid.appendChild(div);
+  });
+}
+
+function labelFor(s) {
+  return { pending:'待機中', loading:'解析中…', done:'完了 ✓', error:'エラー' }[s];
+}
+
+function setBadge(id, status) {
+  const el = document.querySelector('#prev-' + id + ' .prev-badge');
+  if (!el) return;
+  el.className = 'prev-badge b-' + status;
+  el.textContent = labelFor(status);
+  const f = files.find(f => f.id === id);
+  if (f) f.status = status;
+}
+
+function fileToBase64(file) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result.split(',')[1]);
+    r.readAsDataURL(file);
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   AI Analysis
+══════════════════════════════════════════════════ */
+async function analyzeAll() {
+  if (!apiKey) { toast('APIキーを入力してください', 'error'); return; }
+  receipts = [];
+  document.getElementById('analyzeBtn').disabled = true;
+  const pw = document.getElementById('progressWrap');
+  const pl = document.getElementById('progressLabel');
+  const pf = document.getElementById('progressFill');
+  pw.classList.add('show');
+
+  for (let i = 0; i < files.length; i++) {
+    const item = files[i];
+    pl.textContent = `解析中… ${i + 1} / ${files.length} 枚目`;
+    pf.style.width = (i / files.length * 100) + '%';
+    setBadge(item.id, 'loading');
+    try {
+      const result = await analyzeOne(item);
+      result._id = item.id;
+      receipts.push(result);
+      setBadge(item.id, 'done');
+    } catch (e) {
+      setBadge(item.id, 'error');
+      console.error(e);
+    }
+  }
+
+  pf.style.width = '100%';
+  pl.textContent = `完了！ ${receipts.length} 件抽出しました`;
+  setTimeout(() => pw.classList.remove('show'), 2000);
+  document.getElementById('analyzeBtn').disabled = false;
+  renderResults();
+}
+
+async function analyzeOne(item) {
+  const b64 = await fileToBase64(item.file);
+  const mt = item.file.type || 'image/jpeg';
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 600,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mt, data: b64 }},
+          { type: 'text', text: `このレシート・領収書を解析してください。
+以下のJSON形式だけを返してください（説明文・コードブロック不要）。金額は数値のみ（¥・カンマなし）。
+
+{
+  "date": "YYYY-MM-DD（不明な場合は空文字）",
+  "store": "店名または支払先",
+  "category": "食費 / 交通費 / 接待費 / 消耗品 / 通信費 / その他 のいずれか",
+  "amount": 金額（数値）,
+  "memo": "主な品目（25文字以内）"
+}` }
+        ]
+      }]
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err?.error?.message || 'API error ' + resp.status);
+  }
+  const data = await resp.json();
+  const text = data.content.map(c => c.text || '').join('');
+  return JSON.parse(text.replace(/```json|```/g, '').trim());
+}
+
+/* ═══════════════════════════════════════════════
+   Render Results
+══════════════════════════════════════════════════ */
+function renderResults() {
+  const wrap = document.getElementById('resultsWrap');
+  const tbody = document.getElementById('resultsTbody');
+  tbody.innerHTML = '';
+  receipts.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="color:var(--muted);font-size:12px;text-align:center">${i+1}</td>
+      <td style="font-family:'Inconsolata',monospace;font-size:12px">${r.date || '―'}</td>
+      <td>
+        <div style="font-weight:700">${esc(r.store || '不明')}</div>
+        <div class="memo-text">${esc(r.memo || '')}</div>
+      </td>
+      <td><span class="cat-chip">${esc(r.category || 'その他')}</span></td>
+      <td class="num">¥${Number(r.amount||0).toLocaleString()}</td>
+      <td><button class="del-btn" onclick="deleteReceipt(${i})" title="削除">🗑</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('countBadge').textContent = receipts.length + '件';
+  const total = receipts.reduce((s,r) => s + Number(r.amount||0), 0);
+  document.getElementById('totalAmount').textContent = '¥' + total.toLocaleString();
+  wrap.classList.add('show');
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function deleteReceipt(i) {
+  receipts.splice(i, 1);
+  if (receipts.length === 0) {
+    document.getElementById('resultsWrap').classList.remove('show');
+  } else {
+    renderResults();
+  }
+}
+
+function clearAll() {
+  files = []; receipts = [];
+  document.getElementById('previewGrid').innerHTML = '';
+  document.getElementById('resultsWrap').classList.remove('show');
+  document.getElementById('progressWrap').classList.remove('show');
+  document.getElementById('analyzeBtn').disabled = true;
+}
+
+/* ═══════════════════════════════════════════════
+   DOCX Export (using docx.js via CDN)
+══════════════════════════════════════════════════ */
+async function exportDocx() {
+  if (receipts.length === 0) { toast('データがありません', 'error'); return; }
+
+  // Load docx.js dynamically
+  if (!window.docx) {
+    toast('Word生成ライブラリを読み込み中…');
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/docx@8.5.0/build/index.js';
+      s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    });
+  }
+
+  const {
+    Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+    AlignmentType, BorderStyle, WidthType, ShadingType, VerticalAlign
+  } = window.docx;
+
+  const total = receipts.reduce((s, r) => s + Number(r.amount||0), 0);
+  const today = new Date().toLocaleDateString('ja-JP', { year:'numeric', month:'long', day:'numeric' });
+
+  const mkBorder = (color, size=1) => ({ style: BorderStyle.SINGLE, size, color });
+  const cellBorders = { top: mkBorder('CCCCCC'), bottom: mkBorder('CCCCCC'), left: mkBorder('CCCCCC'), right: mkBorder('CCCCCC') };
+  const headBorders = { top: mkBorder('1B4332',4), bottom: mkBorder('1B4332',4), left: mkBorder('1B4332',4), right: mkBorder('1B4332',4) };
+  const cm = { top:100, bottom:100, left:150, right:150 };
+
+  // Column widths (total 9360 for A4 with 1" margins)
+  const cols = [700, 1400, 2860, 1500, 1400, 1500];
+
+  const mkCell = (text, w, opts = {}) => new TableCell({
+    borders: opts.head ? headBorders : cellBorders,
+    width: { size: w, type: WidthType.DXA },
+    shading: { fill: opts.fill || 'FFFFFF', type: ShadingType.CLEAR },
+    margins: cm,
+    verticalAlign: VerticalAlign.CENTER,
+    ...(opts.span ? { columnSpan: opts.span } : {}),
+    children: [new Paragraph({
+      alignment: opts.align || AlignmentType.LEFT,
+      children: [new TextRun({
+        text: String(text),
+        bold: opts.bold || false,
+        color: opts.color || '000000',
+        size: opts.size || 20,
+        font: 'Arial',
+      })]
+    })]
+  });
+
+  const headerRow = new TableRow({
+    tableHeader: true,
+    children: [
+      mkCell('No.', cols[0], { head:true, align:AlignmentType.CENTER, bold:true, color:'FFFFFF', fill:'1B4332' }),
+      mkCell('日付', cols[1], { head:true, align:AlignmentType.CENTER, bold:true, color:'FFFFFF', fill:'1B4332' }),
+      mkCell('店名・支払先', cols[2], { head:true, bold:true, color:'FFFFFF', fill:'1B4332' }),
+      mkCell('カテゴリ', cols[3], { head:true, align:AlignmentType.CENTER, bold:true, color:'FFFFFF', fill:'1B4332' }),
+      mkCell('備考', cols[4], { head:true, bold:true, color:'FFFFFF', fill:'1B4332' }),
+      mkCell('金額（円）', cols[5], { head:true, align:AlignmentType.RIGHT, bold:true, color:'FFFFFF', fill:'1B4332' }),
+    ]
+  });
+
+  const dataRows = receipts.map((r, i) => new TableRow({
+    children: [
+      mkCell(String(i+1), cols[0], { align:AlignmentType.CENTER, color:'666666', fill: i%2===0?'F0FBF5':'FFFFFF' }),
+      mkCell(r.date||'不明', cols[1], { align:AlignmentType.CENTER, fill: i%2===0?'F0FBF5':'FFFFFF' }),
+      mkCell(r.store||'不明', cols[2], { bold:true, fill: i%2===0?'F0FBF5':'FFFFFF' }),
+      mkCell(r.category||'その他', cols[3], { align:AlignmentType.CENTER, fill: i%2===0?'F0FBF5':'FFFFFF' }),
+      mkCell(r.memo||'', cols[4], { color:'666666', fill: i%2===0?'F0FBF5':'FFFFFF' }),
+      mkCell(Number(r.amount||0).toLocaleString('ja-JP'), cols[5], { align:AlignmentType.RIGHT, bold:true, color:'2D6A4F', fill: i%2===0?'F0FBF5':'FFFFFF' }),
+    ]
+  }));
+
+  const totalRow = new TableRow({
+    children: [
+      new TableCell({
+        borders: headBorders,
+        width: { size: cols[0]+cols[1]+cols[2]+cols[3]+cols[4], type: WidthType.DXA },
+        columnSpan: 5,
+        shading: { fill:'D8F3DC', type: ShadingType.CLEAR },
+        margins: cm,
+        children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text:'合　計', bold:true, size:22, font:'Arial' })] })]
+      }),
+      mkCell(total.toLocaleString('ja-JP'), cols[5], { align:AlignmentType.RIGHT, bold:true, color:'1B4332', size:22, fill:'D8F3DC', head:true }),
+    ]
+  });
+
+  const doc = new Document({
+    styles: { default: { document: { run: { font:'Arial', size:22 } } } },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: 11906, height: 16838 },
+          margin: { top: 1134, right: 1134, bottom: 1134, left: 1134 }
+        }
+      },
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 80 },
+          children: [new TextRun({ text:'経　費　精　算　書', bold:true, size:52, font:'Arial', color:'1B4332' })]
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 400 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color:'40916C', space: 4 } },
+          children: [new TextRun({ text:`作成日：${today}　／　件数：${receipts.length}件`, size:20, font:'Arial', color:'6B8C78' })]
+        }),
+        new Table({
+          width: { size: 9360, type: WidthType.DXA },
+          columnWidths: cols,
+          rows: [headerRow, ...dataRows, totalRow],
+        }),
+        new Paragraph({ spacing:{ before:300 }, children:[
+          new TextRun({ text:'※ このドキュメントはレシート読取くん（AI自動解析）により作成されました。', size:16, color:'999999', font:'Arial', italics:true })
+        ]}),
+      ]
+    }]
+  });
+
+  const buf = await Packer.toBlob(doc);
+  const fname = `経費精算書_${new Date().toISOString().slice(0,10)}.docx`;
+  saveAs(buf, fname);
+  toast('Word文書を出力しました ✓');
+}
+
+/* ═══════════════════════════════════════════════
+   CSV Export
+══════════════════════════════════════════════════ */
+function exportCSV() {
+  const rows = [['No.','日付','店名','カテゴリ','備考','金額']];
+  receipts.forEach((r,i) => rows.push([i+1, r.date, r.store, r.category, r.memo, r.amount]));
+  const csv = rows.map(r => r.map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `経費一覧_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  toast('CSVを出力しました ✓');
+}
+
+/* ═══════════════════════════════════════════════
+   Toast
+══════════════════════════════════════════════════ */
+let toastTimer;
+function toast(msg, type='') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
